@@ -199,7 +199,6 @@ class HrSalaryRule(models.Model):
         self.require_code_and_category = require
         return require
 
-    # TODO should add some checks on the type of result (should be float)
     def _compute_rule(self, localdict):
         """
         :param localdict: dictionary containing the environement in which to
@@ -273,11 +272,54 @@ Here is the error received:
         name = localdict.get("result_name") or self.name
         quantity = float(localdict["result_qty"]) if "result_qty" in localdict else 1.0
         rate = float(localdict["result_rate"]) if "result_rate" in localdict else 100.0
+        # validation of the result variable 
+        if "result" not in localdict:
+            raise UserError(
+                _(
+                    "Salary rule computation failed: 'result' variable not set "
+                    "for rule %(nm)s (%(code)s) for employee %(ee)s."
+                )
+                % {
+                    "nm": self.name,
+                    "code": self.code or "",
+                    "ee": localdict.get("employee", {}).name or "",
+                }
+            )
+        result = localdict["result"]
+        if result is None:
+            raise UserError(
+                _(
+                    "Salary rule computation failed: 'result' is None "
+                    "for rule %(nm)s (%(code)s) for employee %(ee)s. "
+                    "Please check the rule's Python code."
+                )
+                % {
+                    "nm": self.name,
+                    "code": self.code or "",
+                    "ee": localdict.get("employee", {}).name or "",
+                }
+            )
+        try:
+            amount = float(result)
+        except (ValueError, TypeError) as ex:
+            raise UserError(
+                _(
+                    "Salary rule computation failed: 'result' must be a number, "
+                    "got %(type)s for rule %(nm)s (%(code)s) for employee %(ee)s. "
+                    "Please check the rule's Python code."
+                )
+                % {
+                    "type": type(result).__name__,
+                    "nm": self.name,
+                    "code": self.code or "",
+                    "ee": localdict.get("employee", {}).name or "",
+                }
+            ) from ex
         return {
             "name": name,
             "quantity": quantity,
             "rate": rate,
-            "amount": float(localdict["result"]),
+            "amount": amount,
         }
 
     def _satisfy_condition(self, localdict):
